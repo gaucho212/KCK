@@ -28,23 +28,39 @@ def estimate_frame_f0(frame, sr, harmonics=4, fmin=75, fmax=280):
     nfft = 16384
     while nfft < frame.size:
         nfft *= 2
-    spectrum = np.abs(fft(windowed, n=nfft))[:nfft // 2]
+    fspectrum = np.abs(fft(windowed, n=nfft)).tolist()
+    spectrum = []
+    for i in range(nfft // 2):
+        spectrum.append(fspectrum[i])
 
-    maxval = np.max(spectrum)
+    maxval = max(spectrum)
     if maxval == 0:
         return 0
-    spectrum = spectrum / maxval
+    for i in range(len(spectrum)):
+        spectrum[i] = spectrum[i] / maxval
 
     hps = spectrum.copy()
     for h in range(2, harmonics + 1):
-        decimated = spectrum[::h]
-        hps = hps[:decimated.size] * decimated
+        decimated = []
+        for i in range(0, len(spectrum), h):
+            decimated.append(spectrum[i])
+
+        nhps = []
+        for i in range(len(decimated)):
+            nhps.append(hps[i] * decimated[i])
+        hps = nhps
 
     minidx = int(np.ceil(fmin * nfft / sr))
-    maxidx = min(int(np.floor(fmax * nfft / sr)), hps.size - 1)
+    maxidx = min(int(np.floor(fmax * nfft / sr)), len(hps) - 1)
 
-    peakidx = minidx + np.argmax(hps[minidx:maxidx + 1])
-    if hps[peakidx] == 0:
+    peakidx = minidx
+    best_val = hps[minidx]
+    for i in range(minidx + 1, maxidx +1):
+        if hps[i] > best_val:
+            best_val = hps[i]
+            peakidx = i
+
+    if best_val == 0:
         return 0
 
     return peakidx * (sr / float(nfft))
@@ -78,7 +94,10 @@ def measure_f0(signal,sr):
         envidx = max(0, min(envidx, envelope.size - 1))
         if envelope[envidx] < threshold:
             continue
-        frame = signal[start:start + framelen]
+        frame = []
+        for i in range(start, start + framelen):
+            frame.append(signal[i])
+        frame = np.array(frame)
         f0 = estimate_frame_f0(frame, sr)
         if f0 > 0:
             f0values.append(f0)
